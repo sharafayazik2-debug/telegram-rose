@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Для тебя 🌹</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030204;color:#fff;font-family:Arial,sans-serif}
+  body{display:grid;place-items:center}
+  canvas{display:block;width:min(100vw,100vh);height:min(100vw,100vh);max-width:100vw;max-height:100vh}
+  .hint{position:fixed;bottom:22px;left:0;right:0;text-align:center;color:#d9a9c5;
+    font-size:12px;letter-spacing:3px;opacity:.65;text-transform:uppercase;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="rose"></canvas>
+<div class="hint">для тебя · with love</div>
+<script>
+(() => {
+ const canvas=document.getElementById('rose'), ctx=canvas.getContext('2d');
+ let W=0,H=0,DPR=1, particles=[], start=performance.now();
+ const TAU=Math.PI*2;
+ function resize(){
+   DPR=Math.min(devicePixelRatio||1,2);
+   const s=Math.min(innerWidth,innerHeight);
+   canvas.width=Math.round(s*DPR); canvas.height=Math.round(s*DPR);
+   W=canvas.width; H=canvas.height; ctx.setTransform(1,0,0,1,0,0);
+   build();
+ }
+ function rand(a,b){return a+Math.random()*(b-a)}
+ function addPetal(layer,index,count){
+   const angle=index/count*TAU + layer*.31;
+   const width=[.82,.72,.64,.56][layer]||.55;
+   const length=[.72,.66,.59,.48][layer]||.45;
+   const n=layer===0?300:layer===1?250:layer===2?210:160;
+   for(let i=0;i<n;i++){
+     const u=Math.sqrt(Math.random()), v=rand(-1,1);
+     const spread=width*(.18+.82*u);
+     const a=angle+v*spread;
+     const r=.12+u*length*(.72+.28*Math.cos(v*Math.PI/2));
+     const z=.05+layer*.105 + .19*Math.sin(Math.PI*u) - .12*u
+       + .095*Math.cos(v*Math.PI/2)*u + .025*Math.sin(v*5+angle);
+     const x=Math.cos(a)*r, y=Math.sin(a)*r;
+     // Small surface ripples make the bloom look like folded rose petals.
+     const ripple=.018*Math.sin(v*8+u*9+layer)*u;
+     particles.push({x:x+ripple*Math.cos(a),y:y+ripple*Math.sin(a),z,
+       seed:Math.random()*TAU, size:rand(.72,1.18), layer});
+   }
+ }
+ function build(){
+   particles=[];
+   // Outer, middle and inner rings of overlapping rose petals.
+   addPetal(0,0,8);
+   for(let i=0;i<8;i++) addPetal(1,i,8);
+   for(let i=0;i<7;i++) addPetal(2,i,7);
+   for(let i=0;i<6;i++) addPetal(3,i,6);
+   // Tight curled petals at the heart of the rose.
+   for(let i=0;i<5;i++){
+     const a=i/5*TAU;
+     for(let j=0;j<90;j++){
+       const u=Math.random(),v=rand(-1,1),r=.045+u*.19;
+       const t=a+v*(.48+.22*u);
+       particles.push({x:Math.cos(t)*r,y:Math.sin(t)*r,
+         z:.27+.13*Math.sin(u*Math.PI)-u*.12+v*.018,
+         seed:Math.random()*TAU,size:rand(.75,1.2),layer:4});
+     }
+   }
+ }
+ function rotate(p,a,b,c){
+   let x=p.x,y=p.y,z=p.z;
+   let x1=x*Math.cos(a)-z*Math.sin(a), z1=x*Math.sin(a)+z*Math.cos(a);
+   let y1=y*Math.cos(b)-z1*Math.sin(b), z2=y*Math.sin(b)+z1*Math.cos(b);
+   let x2=x1*Math.cos(c)-y1*Math.sin(c), y2=x1*Math.sin(c)+y1*Math.cos(c);
+   return [x2,y2,z2];
+ }
+ function frame(now){
+   requestAnimationFrame(frame);
+   const t=(now-start)/1000, s=Math.min(W,H), cx=W/2, cy=H*.48;
+   ctx.fillStyle='rgba(3,2,4,.25)';ctx.fillRect(0,0,W,H);
+   // A slow, continuous 3D turn, with a subtle tilt.
+   const turn=t*.42, tilt=-.16+Math.sin(t*.32)*.10, roll=Math.sin(t*.21)*.035;
+   const dissolve=(Math.sin(t*.62-1.0)+1)/2;
+   const scatter=Math.pow(Math.max(0,(dissolve-.77)/.23),1.6);
+   const projected=[];
+   for(const p of particles){
+     const q=rotate(p,turn,tilt,roll);
+     const drift=Math.sin(t*1.8+p.seed)*.006;
+     const xx=q[0]+Math.cos(p.seed+t)*scatter*.28;
+     const yy=q[1]+Math.sin(p.seed+t*1.3)*scatter*.28;
+     const zz=q[2]+drift;
+     const perspective=2.65/(2.65-zz);
+     const scale=s*.78;
+     const x=cx+xx*scale*perspective;
+     const y=cy-yy*scale*perspective;
+     const depth=(zz+1.05)/2.1;
+     const light=.5+.5*Math.sin((p.x*2.7+p.y*1.8)+t*.35);
+     const white=(light>.79 || (p.layer===4 && light>.58));
+     const alpha=(.52+depth*.42)*(1-scatter*.78)*(0.76+0.24*Math.sin(t*2+p.seed));
+     projected.push({x,y,z:zz,white,alpha,size:p.size*(.85+depth*.3)});
+   }
+   projected.sort((a,b)=>a.z-b.z);
+   for(const p of projected){
+     if(p.alpha<.06)continue;
+     const fs=Math.max(5,Math.min(10, s*.009*p.size));
+     ctx.font=`bold ${fs}px monospace`;
+     ctx.textAlign='center';ctx.textBaseline='middle';
+     const word='для тебя';
+     ctx.globalAlpha=p.alpha;
+     ctx.shadowBlur=p.white?7:5;
+     ctx.shadowColor=p.white?'#fff0fb':'#ff238d';
+     ctx.fillStyle=p.white?'#fff4fc':(Math.random()<.5?'#ff4ca5':'#d91670');
+     ctx.fillText(word,p.x,p.y);
+   }
+   ctx.globalAlpha=1;ctx.shadowBlur=0;
+   // A few loose glints orbit the flower.
+   for(let i=0;i<34;i++){
+     const a=i/34*TAU+t*.17, r=s*(.31+.035*Math.sin(t+i));
+     const x=cx+Math.cos(a)*r, y=cy+Math.sin(a)*r*.62;
+     ctx.fillStyle='rgba(255,105,180,.38)';
+     ctx.fillRect(x,y,1.5*DPR,1.5*DPR);
+   }
+ }
+ resize(); addEventListener('resize',resize); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
